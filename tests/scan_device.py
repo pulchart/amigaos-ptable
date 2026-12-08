@@ -283,24 +283,59 @@ def c_optical_nosize(b):
 
 
 def c_optical_disc_swap(b):
-    """K: a mounted CD row is kept for a disc of another size; a mounted FAT
-    row is not taken over by the CD row."""
+    """K: disc swaps preserve the mounted node; CD and FAT rows cannot take
+    over each other's live nodes."""
     disk = md.Disk({}, bs=2048, total=0x30000, device_type=5)
     rig = scan(b, disk)
+    rig.add_fs_entry(CD01, 0x00280001, seglist=0x2468)
+    assert rig.mount() == 1
     first = rig.rows()[0]
-    rig.mem.w8(first["addr"] + rig.eq["pe_Flags"], first["flags"] | 1 << 3)
+    live = (1 << rig.eq["PEB_PRESENT"]) | (1 << rig.eq["PEB_MOUNTED"])
+    absent = (1 << rig.eq["PEB_INVALID"]) | (1 << rig.eq["PEB_MOUNTED"])
+    state_mask = live | absent
+    nodes = rig.dos_nodes()
+    assert len(nodes) == 1 and nodes[0]["seglist"] == 0x2468
     disk.total = 0x10000
+    assert rig.scan() == 0
+    assert [(r["addr"], r["count"], r["flags"] & state_mask) for r in rig.rows()] == [
+        (first["addr"], 0x10000, live)
+    ]
+    assert rig.mount() == 0 and rig.dos_nodes() == nodes and clean(rig)
+
+    disk.total = 0
     rig.scan()
-    rows = rig.rows()
-    kept = [(r["addr"], r["count"]) for r in rows] == [(first["addr"], 0x10000)]
+    assert [(r["addr"], r["flags"] & state_mask) for r in rig.rows()] == [(first["addr"], absent)]
+    assert rig.mount() == 0 and rig.dos_nodes() == nodes and clean(rig)
+    disk.total = 0x8000
+    rig.scan()
+    assert [(r["addr"], r["count"], r["flags"] & state_mask) for r in rig.rows()] == [
+        (first["addr"], 0x8000, live)
+    ]
+    assert rig.mount() == 0 and rig.dos_nodes() == nodes and clean(rig)
+
+    disk.bs, disk.total, disk.device_type = 512, 0x40000, 0
+    rig.scan()
+    assert [
+        (r["addr"] == first["addr"], r["source"], r["flags"] & state_mask) for r in rig.rows()
+    ] == [(True, PES_OPTICAL, absent), (False, PES_FLAT, 1)]
+    assert rig.mount() == 0 and rig.dos_nodes() == nodes and clean(rig)
+
     fat = md.Disk({}, total=0x40000)
     rig2 = scan(b, fat)
+    rig2.add_fs_entry(0x464154FF, 0x00040001)
+    assert rig2.mount() == 1
     r0 = rig2.rows()[0]
-    rig2.mem.w8(r0["addr"] + rig2.eq["pe_Flags"], r0["flags"] | 1 << 3)
+    fat_nodes = rig2.dos_nodes()
+    assert len(fat_nodes) == 1
     fat.bs, fat.total, fat.device_type = 2048, 0x8000, 5
     rig2.scan()
-    rows2 = [(r["addr"] == r0["addr"], r["source"]) for r in rig2.rows()]
-    return kept and rows2 == [(True, PES_FLAT), (False, PES_OPTICAL)] and clean(rig) and clean(rig2)
+    rows2 = [(r["addr"] == r0["addr"], r["source"], r["flags"] & state_mask) for r in rig2.rows()]
+    return (
+        rows2 == [(True, PES_FLAT, absent), (False, PES_OPTICAL, 1)]
+        and rig2.mount() == 0
+        and rig2.dos_nodes() == fat_nodes
+        and clean(rig2)
+    )
 
 
 def c_cmd_high(b):
