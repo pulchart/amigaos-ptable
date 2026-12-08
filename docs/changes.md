@@ -1,11 +1,20 @@
-## 20261127
+## 20261208-dev
 
 <!-- COMPONENTS:BEGIN -->
 _Components in this release_:
 
-- `ptable.library 3.0 (27.11.2026)` _(new)_
+- `ptable.library 3.1-dev (08.12.2026)` _(new)_
 - `lsptres 1.3 (15.11.2026)`
 <!-- COMPONENTS:END -->
+
+TBD
+
+## 20261127
+
+_Components in this release_:
+
+- `ptable.library 3.0 (27.11.2026)` _(new)_
+- `lsptres 1.3 (15.11.2026)`
 
 #### ptable.library 3.0
 - Fixed a crash under AROS with the full build, found by the new integration tests of fat95 and cfd.
