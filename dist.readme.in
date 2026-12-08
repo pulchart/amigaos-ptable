@@ -5,7 +5,7 @@ Type:         util/libs
 Version:      @VERSION@
 Requires:     AmigaOS 2.0+
 Architecture: m68k-amigaos
-Replaces:     util/libs/ptable.v20261115.lha
+Replaces:     util/libs/ptable.v20261127.lha
 Kurz:         Partitionstabellen-Library
 
 ptable.library is the AmigaOS partition-table library (one place that parses
@@ -28,21 +28,11 @@ COMPONENTS IN THIS RELEASE
 WHAT'S NEW (@DATE@)
 =======================
 
-ptable.library 3.0:
-* Fixed a crash under AROS with the full build, found by the new integration
-  tests of fat95 and cfd.
-* Simplified ConfigDev for a bootable RDB partition. It carries only the
-  fields strap needs to boot from it and is not registered with
-  AddConfigDev, so ShowConfig does not list it.
+ptable.library 3.1:
+* A CD or DVD is published as one CD0 entry for its filesystem handler.
 
-Install:
-* Install sets the execute bit on the files it copies.
-
-Build and tests:
-* Improved build and tests. Every change is built and tested
-  automatically, and the FS-UAE integration tests of cfd and fat95 run
-  ptable.library on AROS and ApolloOS, and locally also on AmigaOS 3.1
-  and 3.2.3.
+lsptres 1.4:
+* OPT in Src marks a CD or DVD.
 
 REQUIREMENTS
 ============

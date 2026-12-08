@@ -1,8 +1,8 @@
 # Release version: YYYYMMDD package date + optional in-progress suffix
 # (-dev). Empty suffix for a final release.
-RELEASE_DATE = 20261127
-VERSION_SUFFIX =
-DATE = 27.11.2026
+RELEASE_DATE = 20261208
+VERSION_SUFFIX = -dev
+DATE = 08.12.2026
 
 # CI sets CI_SUFFIX (-pr<n>.<hash>, ...); it replaces every suffix below,
 # so no CI build carries the name of a release
@@ -10,15 +10,15 @@ CI_SUFFIX ?=
 VERSION = $(RELEASE_DATE)$(or $(CI_SUFFIX),$(VERSION_SUFFIX))
 
 PLIB_MAJOR = 3
-PLIB_MINOR = 0
-PLIB_VERSION_SUFFIX =
-PLIB_DATE  = 27.11.2026
+PLIB_MINOR = 1
+PLIB_VERSION_SUFFIX = -dev
+PLIB_DATE  = 08.12.2026
 PLIB_VERSION = $(PLIB_MAJOR).$(PLIB_MINOR)$(or $(CI_SUFFIX),$(PLIB_VERSION_SUFFIX))
 
 LSPTRES_MAJOR = 1
-LSPTRES_MINOR = 3
-LSPTRES_VERSION_SUFFIX =
-LSPTRES_DATE = 15.11.2026
+LSPTRES_MINOR = 4
+LSPTRES_VERSION_SUFFIX = -dev
+LSPTRES_DATE = 08.12.2026
 LSPTRES_VERSION = $(LSPTRES_MAJOR).$(LSPTRES_MINOR)$(or $(CI_SUFFIX),$(LSPTRES_VERSION_SUFFIX))
 
 PLIB_NAME    = ptable.library
@@ -55,7 +55,8 @@ else
   DEFINITIONS += -quiet
 endif
 
-VASMFLAGS  = -Fhunkexe -nosym $(DEFINITIONS)
+# -opt-allbra shortens sized branches too.
+VASMFLAGS  = -Fhunkexe -nosym -opt-allbra $(DEFINITIONS)
 
 SRC        = src
 LIB_SOURCE = $(SRC)/ptable_lib.s

@@ -2,7 +2,7 @@
 ; ptable_scan.s - detection + publish stage
 ;
 ; One scanner for every supported scheme. _scanRun detects what is
-; on the medium (RDB, superfloppy FAT boot block, MBR, GPT) and
+; on the medium (CD/DVD, RDB, superfloppy FAT boot block, MBR, GPT) and
 ; publishes one PartEntry per partition into partition.resource with
 ; everything the act stages need (DosEnvec, name, boot priority,
 ; classification) materialised at publish time. No mounting here.
@@ -21,6 +21,8 @@ _scanRun:
 	moveq.l	#0,d7			;d7 = published count
 	clr.b	BC_ScanErr(a4)
 	bsr	_scanGeometry		;block size and medium size
+	cmp.b	#DG_CDROM,BC_Geometry+DG_DeviceType(a4)
+	beq.w	_srn_optical		;CD/DVD: one row, no table scan
 
 ;-- whole-unit reconcile: once the medium is classified, PRESENT is cleared
 ;   for this device+unit (_scanClearPresent); the publishers re-set it on the
@@ -177,6 +179,16 @@ _srn_pubflat:
 	bsr	_scanClearPresent
 	move.l	BC_Medium(a4),d1	;d1 = medium size, 0 = unknown
 	bsr	_scanPubFlat		;d1 = size, d2 = DosType
+	add.l	d0,d7
+	bra.w	_srn_out
+
+;- - CD/DVD: one entry over the medium - - - - - - - - - - -
+_srn_optical:
+	PTMSG	dbg_pt_optical
+	bsr	_scanClearPresent
+	move.l	BC_Medium(a4),d1
+	beq.w	_srn_out		;size unknown: no row
+	bsr	_scanPubOptical
 	add.l	d0,d7
 	bra.w	_srn_out
 
@@ -577,6 +589,72 @@ _sff_name:
 	rts
 
 ;===========================================================
+; _scanPubOptical: publish the CD/DVD entry over the whole medium.
+; In : d1 = size in blocks, a4, a5
+; Out: d0 = 1 published / 0 refreshed or failed
+;===========================================================
+_scanPubOptical:
+	movem.l	d2-d3/a2-a3,-(sp)
+	move.l	d1,d3			;d3 = medium blocks
+	move.l	#DOSTYPE_CD01,d2
+	moveq.l	#0,d0			;slot index 0
+	bsr	_scanFindByIndex
+	tst.l	d0
+	bne.s	_spo_upd
+	bsr	_scanAllocEntry
+	tst.l	d0
+	beq.s	_spo_fail
+	move.l	d0,a3
+	bsr	_scanFillOptical
+	move.l	a3,a0
+	bsr	_scanLinkEntry
+	moveq.l	#1,d0
+	bra.s	_spo_out
+_spo_upd:
+	move.l	d0,a3
+	bsr	_scanFillOptical
+_spo_fail:
+	moveq.l	#0,d0
+_spo_out:
+	movem.l	(sp)+,d2-d3/a2-a3
+	rts
+
+;===========================================================
+; _scanFillOptical: fill the CD/DVD entry over the whole medium, named CD0.
+; The envec takes the values of SYS:Storage/DOSDrivers/CD0 (2048-byte
+; blocks, HighCyl 0, Buffers 5, MaxTransfer $100000, DosType CD01);
+; Device and Unit are the scanned unit's. Stack and priority come at
+; mount time as for any other row.
+; In : a3 = entry, d3 = size in blocks, a4, a5
+;===========================================================
+_scanFillOptical:
+	clr.l	pe_PartIndex(a3)
+	move.b	#PES_OPTICAL,pe_Source(a3)
+	move.b	pe_Flags(a3),d0
+	and.b	#(1<<PEB_MOUNTED)|(1<<PEB_KEEPSTATIC)|(1<<PEB_MOUNTUSED),d0
+	or.b	#1<<PEB_PRESENT,d0
+	move.b	d0,pe_Flags(a3)
+	move.l	#DOSTYPE_CD01,pe_DosType(a3)
+	move.b	BC_BlockShift(a4),pe_BlockShift(a3)
+	clr.l	pe_StartLBA(a3)
+	move.l	d3,pe_BlockCount(a3)
+	lea	pe_Envec(a3),a0
+	moveq.l	#0,d0
+	move.l	d3,d1
+	bsr	_scanFillEnvec
+	clr.l	DE_Reserved*4(a0)
+	clr.l	DE_HighCyl*4(a0)
+	move.l	#5,DE_NumBuffers*4(a0)
+	move.l	#$00100000,DE_MaxTransfer*4(a0)
+	move.l	#DOSTYPE_CD01,DE_DOSTYPE*4(a0)
+	lea	s_cdPrefix(pc),a0
+	move.l	a0,BC_NamePrefix(a4)
+	moveq.l	#0,d0
+	bsr	_scanSynthName
+	clr.l	BC_NamePrefix(a4)
+	rts
+
+;===========================================================
 ; _scanAllocEntry: allocate a PartEntry with the common identity
 ; fields set (device-name copy, unit, LN_Name -> embedded name).
 ; In : a4 = &BootCtx, a5 = ExecBase
@@ -695,6 +773,10 @@ _ssn_budget:
 	sub.l	d3,d6
 	sub.l	d5,d6
 	move.l	4(a2),a0		;abbrev string
+	move.l	BC_NamePrefix(a4),d0	;caller prefix, the table's unit rule kept
+	beq.s	_ssn_abbr
+	move.l	d0,a0
+_ssn_abbr:
 	move.l	(sp)+,a1		;restore cursor
 _ssn_cpy:				;copy NUL-terminated abbrev, capped at d6
 	tst.l	d6
@@ -711,6 +793,11 @@ _ssn_miss:
 ;-- prefix budget = 31 - unit(1) - partition(d5)
 	moveq.l	#31-1,d6
 	sub.l	d5,d6
+	move.l	BC_NamePrefix(a4),d0	;caller prefix instead of the base name
+	beq.s	_ssn_base
+	move.l	d0,a0
+	bra.s	_ssn_cpy
+_ssn_base:
 	move.l	BC_DevName(a4),a0
 	bsr	_scanBaseLen		;d0 = base char count (".device" stripped)
 	move.l	d0,d2			;d2 = base chars remaining
@@ -829,6 +916,8 @@ s_ab_cf:
 	dc.b	"CF",0
 s_dotdevice:
 	dc.b	".device",0
+s_cdPrefix:
+	dc.b	"CD",0
 	even
 
 ;===========================================================
@@ -1034,7 +1123,8 @@ _sfr_cmp:
 ; preserving the mount overlay) instead of publishing a duplicate.
 ; A mounted entry is reused only when its node fits the new partition:
 ; the same DosType, and for a DosType other than FAT (a fixed window) the
-; same size. Else an unmounted entry is taken, or none; the mounted one is
+; same size; a CD/DVD entry at any size, its handler follows the disc.
+; Else an unmounted entry is taken, or none; the mounted one is
 ; left to the purge (MOUNTED + INVALID).
 ; In : d0 = partIndex, d2 = DosType, d3 = size in blocks, a4, a5
 ; Out: d0 = matching PartEntry, or 0 if none; clobbers d1/a0/a1
@@ -1071,6 +1161,8 @@ _sfb_walk:
 _sfb_mounted:
 	cmp.l	pe_DosType(a3),d2
 	bne.s	_sfb_next		;its node serves another filesystem
+	cmp.b	#PES_OPTICAL,pe_Source(a3)
+	beq.s	_sfb_yes		;the disc handler follows the medium
 	move.l	d2,d0
 	clr.b	d0
 	cmp.l	#DOSTYPE_FAT,d0

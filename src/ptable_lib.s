@@ -153,7 +153,10 @@ TD_GETGEOMETRY	= 22			;CMD_NONSTD+13
 ;struct DriveGeometry (TD_GETGEOMETRY payload)
 DG_SectorSize	= 0
 DG_TotalSectors	= 4
+DG_DeviceType	= 28			;UBYTE SCSI peripheral device type
 DG_Sizeof	= 32
+
+DG_CDROM	= 5
 CMD_READ	= 2
 TD_READ64	= 24
 HD_SCSICMD	= 28
