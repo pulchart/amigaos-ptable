@@ -4,10 +4,16 @@
 _Components in this release_:
 
 - `ptable.library 3.1-dev (08.12.2026)` _(new)_
-- `lsptres 1.3 (15.11.2026)`
+- `lsptres 1.4-dev (08.12.2026)` _(new)_
 <!-- COMPONENTS:END -->
 
-TBD
+#### ptable.library 3.1
+- A CD or DVD is published as one `CD0` entry for its filesystem handler.
+
+#### Tools
+
+##### 'lsptres 1.4'
+- `OPT` in `Src` marks a CD or DVD.
 
 ## 20261127
 

@@ -28,7 +28,11 @@ COMPONENTS IN THIS RELEASE
 WHAT'S NEW (@DATE@)
 =======================
 
-TBD
+ptable.library 3.1:
+* A CD or DVD is published as one CD0 entry for its filesystem handler.
+
+lsptres 1.4:
+* OPT in Src marks a CD or DVD.
 
 REQUIREMENTS
 ============
