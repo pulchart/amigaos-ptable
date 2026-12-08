@@ -35,6 +35,7 @@ const char version[] = MAKE_VERSION_STRING("lsptres");
 #define PES_GPT  1
 #define PES_RDB  2
 #define PES_FLAT 3
+#define PES_OPTICAL 4
 
 /* pe_ReadMode values (ptable_pub.i PERM_*) */
 #define PERM_NSCMD 1
@@ -102,6 +103,7 @@ static const char *src_name(UBYTE s)
     case PES_GPT:  return "GPT";
     case PES_RDB:  return "RDB";
     case PES_FLAT: return "FLT";
+    case PES_OPTICAL: return "OPT";
     }
     return "?? ";
 }

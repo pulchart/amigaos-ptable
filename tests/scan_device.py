@@ -4,7 +4,7 @@
 Each case builds a medium, runs the library's scan through the device layer
 (read-method probe, block reads, CHANGESTATE, the resource lock) and checks
 the published rows. Case ids: A block size, C device I/O, E RDB blocks,
-G media without a table, I 32-bit limits, J table walks.
+G media without a table, I 32-bit limits, J table walks, K CD/DVD units.
 
 Status: gated, run by make test.
 Run from the repository root: python3 tests/scan_device.py"""
@@ -15,8 +15,8 @@ import images as im
 import mockdev as md
 from mockexec import Rig, builds
 
-FAT = 0x46415400
-PES_MBR, PES_GPT, PES_RDB, PES_FLAT = 0, 1, 2, 3
+FAT, CD01 = 0x46415400, 0x43443031
+PES_MBR, PES_GPT, PES_RDB, PES_FLAT, PES_OPTICAL = 0, 1, 2, 3, 4
 PERM_NSCMD = 1
 
 
@@ -249,6 +249,60 @@ def c_bootcode(b):
     return not [r for r in rig.rows() if r["source"] == PES_MBR] and clean(rig)
 
 
+def c_optical(b):
+    """K: a CD-ROM unit: one CD01 row over the medium, block 0 not read."""
+    disk = md.Disk({}, bs=2048, total=0x30000, device_type=5)
+    rig = scan(b, disk, device="compactflash.device")
+    rows = [
+        (r["source"], r["name"], r["start"], r["count"], r["dostype"], r["raw"][173])
+        for r in rig.rows()
+    ]
+    env = rig.rows()[0]["envec"] if rows else []
+    reads = [e for e in disk.log if e[0] in ("read", "scsi")]
+    return (
+        rows == [(PES_OPTICAL, "CD0", 0, 0x30000, CD01, 11)]
+        and (env[1], env[6], env[9], env[10], env[11], env[13], env[16])
+        == (512, 0, 0, 0, 5, 0x100000, CD01)
+        and not reads
+        and clean(rig)
+    )
+
+
+def c_optical_hybrid(b):
+    """K: a disc with an MBR at block 0 is still one CD01 row, no FAT row."""
+    disk = md.Disk(im.mbr_disk([(0, 0x0C, 64, 0x1000)]), bs=2048, total=0x8000, device_type=5)
+    rig = scan(b, disk)
+    rows = [(r["source"], r["dostype"]) for r in rig.rows()]
+    return rows == [(PES_OPTICAL, CD01)] and clean(rig)
+
+
+def c_optical_nosize(b):
+    """K: a CD-ROM unit reporting no size publishes nothing."""
+    rig = scan(b, md.Disk({}, bs=2048, total=0, device_type=5))
+    return rig.rows() == [] and clean(rig)
+
+
+def c_optical_disc_swap(b):
+    """K: a mounted CD row is kept for a disc of another size; a mounted FAT
+    row is not taken over by the CD row."""
+    disk = md.Disk({}, bs=2048, total=0x30000, device_type=5)
+    rig = scan(b, disk)
+    first = rig.rows()[0]
+    rig.mem.w8(first["addr"] + rig.eq["pe_Flags"], first["flags"] | 1 << 3)
+    disk.total = 0x10000
+    rig.scan()
+    rows = rig.rows()
+    kept = [(r["addr"], r["count"]) for r in rows] == [(first["addr"], 0x10000)]
+    fat = md.Disk({}, total=0x40000)
+    rig2 = scan(b, fat)
+    r0 = rig2.rows()[0]
+    rig2.mem.w8(r0["addr"] + rig2.eq["pe_Flags"], r0["flags"] | 1 << 3)
+    fat.bs, fat.total, fat.device_type = 2048, 0x8000, 5
+    rig2.scan()
+    rows2 = [(r["addr"] == r0["addr"], r["source"]) for r in rig2.rows()]
+    return kept and rows2 == [(True, PES_FLAT), (False, PES_OPTICAL)] and clean(rig) and clean(rig2)
+
+
 def c_cmd_high(b):
     """C1: on a CMD_READ-only device an EBR past 4 GiB is not read at
     offset mod 4 GiB."""
@@ -407,6 +461,10 @@ CASES = [
     ("J-ee", "protective entry in slot 1", c_ee_slot1),
     ("J-max", "more than 12 logicals", c_max_rec),
     ("J-gpt", "gpt entry block read once", c_gpt_reads),
+    ("K", "cd-rom unit: one cd01 row", c_optical),
+    ("K", "cd with an mbr: no fat row", c_optical_hybrid),
+    ("K", "cd of unknown size", c_optical_nosize),
+    ("K", "disc swap keeps the cd row", c_optical_disc_swap),
 ]
 
 

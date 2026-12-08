@@ -10,9 +10,11 @@ Two jobs, at two different times.
 
 **Cold-boot autoboot.** At Kickstart cold start, before DOS exists, the `compactflash.autoboot` cold stub (a romtag inside `compactflash.automount`) calls `BootScanPartitions`. The library scans the card, publishes every partition it finds into `partition.resource`, loads any filesystem handlers stored in the RDB into `FileSystem.resource`, and then registers the **RDB** partitions: the bootable ones with `AddBootNode` so they appear in the Early Startup boot menu, the rest with `AddDosNode`. This is what lets you boot straight off an RDB-partitioned card in the PCMCIA slot.
 
-MBR, GPT and flat partitions are published but not registered at cold boot: DOS does not exist yet, so their mount configuration cannot be read. The DOS-time automount mounts them a moment later.
+MBR, GPT, flat and CD/DVD rows are published but not registered at cold boot: DOS does not exist yet, so their mount configuration cannot be read. The DOS-time automount mounts them a moment later.
 
 A **flat** row covers a whole medium without a partition table, sized from `TD_GETGEOMETRY` (0 when the device does not report it). When block 0 starts with an Amiga DosType (three letters `A`-`Z` and a byte below `$20`, e.g. `DOS\1`, `PFS\3`, `SFS\0`), the row carries that DosType and its node covers the whole medium, which needs the size. Any other block 0, with or without a FAT boot block or `$55AA`, gives `FAT\0` and the auto-detect node; the handler reads block 0 and decides. Block 0 is an MBR only when every slot status byte is `$00` or `$80` and a slot has a type.
+
+A **CD/DVD** unit (device type 5 in `TD_GETGEOMETRY`) gives one `PES_OPTICAL` row over the whole medium with DosType `CD01`. The medium is not scanned for a partition table, so a disc with an MBR or a FAT boot block never becomes a FAT row. Its node has the envec of `SYS:Storage/DOSDrivers/CD0`; stack and priority come as for any other row: the defaults, the `FileSysEntry` of a registered filesystem, a binding row. It mounts with a filesystem registered for exactly its DosType or with a binding row path, never with the FAT handler. A mounted row is kept when the disc changes; the handler follows the disc.
 
 **Block size.** The scan asks the device for its block size (`TD_GETGEOMETRY`) and reads whole blocks of 512, 1024, 2048 or 4096 bytes; a device that reports no size or another one is read in 512-byte blocks. Start and size are published in the device's blocks, and `pe_BlockShift` (layout 6) records the size. An RDB whose `rdb_BlockBytes` differs from the device's block size is not walked and the medium gets no row; a LoadSeg block carries its `SummedLongs` minus five longs of filesystem code.
 
@@ -82,7 +84,7 @@ graph TD
 
 **RDB** partitions keep their on-disk name (`pb_DriveName`) verbatim, for example `DH0`.
 
-**MBR, GPT and flat** partitions carry no on-disk name, so the library synthesizes one: `PREFIX` + unit-letter + partition-number.
+**MBR, GPT and flat** partitions carry no on-disk name, so the library synthesizes one: `PREFIX` + unit-letter + partition-number. A CD/DVD row takes the prefix `CD` with the same unit-letter rule, so `compactflash.device` gives `CD0`.
 
 - **PREFIX:** a short device abbreviation from a built-in table, or, for devices not in the table, the device's base name with `.device` stripped and the `A-Z` and `0-9` characters uppercased. Currently only `compactflash.device` has an abbreviation (`CF`); everything else falls back to the base name.
 - **unit-letter:** lowercase `a` + unit (`a` = unit 0, `b` = unit 1, up to `p` = unit 15). Omitted on unit 0 of a device whose abbreviation-table entry is flagged single-unit; currently `compactflash.device`, so its names carry no letter.
@@ -153,7 +155,7 @@ Naming a DosType also fixes the window, and that is not two settings collapsed i
 - `bnd_Stack`: the node's minimum `dn_StackSize`, over the default or the `FileSysEntry` value.
 - `bnd_Pri`: the node's `dn_Priority`, with `BNDB_PRI`.
 
-So an RDB partition whose filesystem is neither in the RDB nor resident mounts from a path, and a resident handler can be overridden by one on disk.
+So an RDB partition whose filesystem is neither in the RDB nor resident mounts from a path, and a resident handler can be overridden by one on disk. A row with `bnd_Sources` = `1 << PES_OPTICAL` serves CD/DVD rows.
 
 A fixed window does not follow a card swap the way the auto-detect scheme does, so it belongs with a teardown detach policy rather than with `MarkAbsent`. The failure mode is benign either way: a handler re-reads the boot block at the start of its window on every media change, so a different card either genuinely has a volume at that offset or reports not-a-DOS-disk.
 
@@ -218,7 +220,7 @@ A FAT card at cold boot is published and left for DOS time, which is what the ot
 [MW] mounted volumes: 3
 ```
 
-`[PT] reusing handler <name>` appears in place of `mounted` when a DOS node of that name already exists and is rebound instead of created, and `[PT] mounted as <name>` when a handler overlays its own DOS name through `RegisterPartition`. A whole-disk card prints `[PT] whole-disk FAT (superfloppy)` in place of a partition-table line, or `[PT] whole medium, no partition table` when block 0 carries `$55AA` but neither a FAT boot block nor a partition table.
+`[PT] reusing handler <name>` appears in place of `mounted` when a DOS node of that name already exists and is rebound instead of created, and `[PT] mounted as <name>` when a handler overlays its own DOS name through `RegisterPartition`. A whole-disk card prints `[PT] whole-disk FAT (superfloppy)` in place of a partition-table line, or `[PT] whole medium, no partition table` when block 0 carries `$55AA` but neither a FAT boot block nor a partition table. A CD/DVD unit prints `[PT] CD/DVD medium`.
 
 The resulting `partition.resource`, listed by `lsptres` (columns explained in [`lsptres.md`](lsptres.md)):
 

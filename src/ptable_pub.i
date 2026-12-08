@@ -184,7 +184,7 @@ PTR_Sizeof	= 98
 PTR_LAYOUT_V	= 6			;bump on every appended field (or newly
 					;defined pe_Flags bit); v4 = the policy
 					;bits, v5 = PEB_SHADOW extra-mount rows,
-					;v6 = pe_BlockShift, pe_FsName
+					;v6 = pe_BlockShift, pe_FsName, PES_OPTICAL
 
 ;--- PartEntry (one per discovered partition; layout = PTR_LAYOUT_V) -------
 ;
@@ -261,6 +261,8 @@ PES_GPT		= 1
 PES_RDB		= 2
 PES_FLAT	= 3			;whole medium, no partition table: $55AA at
 					;block 0, published as DOSTYPE_FAT
+PES_OPTICAL	= 4			;layout v6: whole CD/DVD medium, never
+					;partition-scanned, published as DOSTYPE_CD01
 
 ;-- pe_Flags bit numbers (bset/btst)
 PEB_PRESENT	= 0			;entry valid
@@ -290,6 +292,9 @@ PEB_SHADOW	= 7			;layout v5: an extra-mount row. A handler
 
 ;-- DosType stamped on FAT partitions (fat95 registers $46415400|n)
 DOSTYPE_FAT	= $46415400
+
+;-- DosType of SYS:Storage/DOSDrivers/CD0, stamped on PES_OPTICAL rows
+DOSTYPE_CD01	= $43443031
 
 ;-- fat95's "device-name scheme" dostype: a hotplug node built with this
 ;   DE_DOSTYPE (and de_LowCyl=0) binds to fat95, auto-detects its partition
