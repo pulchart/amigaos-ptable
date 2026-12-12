@@ -28,7 +28,7 @@ class Disk:
     command; (cmd, None) fails every read with it. nth_ok: {cmd: n} lets the
     first n reads with cmd fail with TDERR_NOTSPECIFIED, later ones succeed.
     geometry: None = report bs/total; 'error' = fail TD_GETGEOMETRY;
-    an int = report that SectorSize.
+    an int = report that SectorSize. device_type: dg_DeviceType (5 = CD-ROM).
     """
 
     def __init__(
@@ -41,6 +41,7 @@ class Disk:
         nth_fail=None,
         geometry=None,
         present=True,
+        device_type=0,
     ):
         self.blocks, self.bs = dict(blocks), bs
         self.total = total if total is not None else (max(self.blocks, default=0) + 64)
@@ -49,6 +50,7 @@ class Disk:
         self.nth_fail = dict(nth_fail or {})
         self.geometry = geometry
         self.present = present
+        self.device_type = device_type
         self.log = []
 
     def block(self, lba):

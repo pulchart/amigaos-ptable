@@ -247,7 +247,10 @@ PTDEC	macro
 ;     177     1   BC_BlockShift   log2 of the device block size (9..12)
 ;     178     2   (pad to long)
 ;     180     4   BC_Medium       device blocks on the medium (0 = unknown)
-;     184  4096   block buffer (BC_BlockBuf points here)
+;     184     4   BC_Bind         binding row of the entry being built
+;     188     4   BC_BlobSize     bytes of the last DeviceNode blob
+;     192     4   BC_NamePrefix   name prefix over the abbreviation (0 = none)
+;     196  4096   block buffer (BC_BlockBuf points here)
 
 BC_ExecBase	= 0
 BC_ExpBase	= 4
@@ -273,7 +276,8 @@ BC_BlockShift	= 177		;byte: log2 of the device block size, 9..12
 BC_Medium	= 180		;device blocks on the medium, 0 = unknown
 BC_Bind		= 184		;APTR binding row of the entry being built, 0 = none
 BC_BlobSize	= 188		;bytes of the blob _actBuildBlob allocated last
-BC_Sizeof	= 192
+BC_NamePrefix	= 192		;APTR synthesized-name prefix, 0 = abbreviation table
+BC_Sizeof	= 196
 
 BC_BUF_BYTES	= 4096		;the largest device block read
 
