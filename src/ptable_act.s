@@ -178,6 +178,8 @@ _abb_fsr:
 	bsr	_bootFindFSEntry
 	tst.l	d0
 	bne.w	_abb_fse
+	cmp.b	#PES_OPTICAL,pe_Source(a3)
+	beq.s	_abb_path		;CD/DVD: the exact DosType or a path, no family
 	move.l	pe_NodeDosType(a3),d0
 	cmp.l	#$444F5300,d0		;DOS\0: the ROM filesystem serves it, the
 	beq.w	_abb_plain		;node stays unpatched as stock mounts it
@@ -1231,6 +1233,10 @@ _padDrain:
 	move.l	dp_Res2(a0),d2		;DOSFALSE: a code here means refused
 	ifd	DEBUG
 	lea	dbg_pt_die_no(pc),a0
+	cmp.l	#209,d2			;ERROR_ACTION_NOT_KNOWN
+	bne.s	_pdr_dbg
+	lea	dbg_pt_die_unknown(pc),a0
+_pdr_dbg:
 	bsr	_bootDebug		;preserves d2
 	move.l	d2,d0
 	bsr	_bootDebugDecW

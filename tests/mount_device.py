@@ -4,7 +4,7 @@
 The real ScanPartitions, MountPartitions and MarkAbsent LVOs run on a mocked
 Exec with a mocked expansion.library (AddDosNode), the DOS device list and
 FileSystem.resource. Case ids: D handler binding rows, E RDB filesystems,
-F node adoption and static mounts, K caller strings.
+F node adoption and static mounts, K caller strings, O CD/DVD units.
 
 Status: gated, run by make test.
 Run from the repository root: python3 tests/mount_device.py"""
@@ -24,8 +24,8 @@ FAT, MARKER, DOS0, DOS1, DOS3, PFS3 = (
     0x444F5303,
     0x50465303,
 )
-SFS0, MSD0 = 0x53465300, 0x4D534400
-PES_MBR, PES_RDB = 0, 2
+SFS0, MSD0, CD01 = 0x53465300, 0x4D534400, 0x43443031
+PES_MBR, PES_RDB, PES_OPTICAL = 0, 2, 4
 CFG = STATIC + 0x8000
 
 
@@ -564,6 +564,108 @@ def c_fs_type(b):
     return ok and other and longer and gone and cleared_reg and cleared_unreg and clean(rig)
 
 
+# -- CD/DVD units ---------------------------------------------------------------
+def cd_rig(b):
+    rig = Rig(b, md.Disk({}, bs=2048, total=0x30000, device_type=5))
+    rig.scan()
+    return rig
+
+
+CD_ROW = dict(sources=1 << PES_OPTICAL)
+
+
+def c_cd_none(b):
+    """O: no handler named and none registered for CD01: published, not mounted."""
+    rig = cd_rig(b)
+    with_fat_handler(rig)
+    n = rig.mount(binds(rig, []))
+    rows = [(r["name"], r["flags"] & 8) for r in rig.rows()]
+    return n == 0 and adds(rig) == [] and rows == [("CDa0", 0)] and clean(rig)
+
+
+def c_cd_registered(b):
+    """O: a filesystem registered for CD01 mounts the disc with the default stack and priority."""
+    rig = cd_rig(b)
+    rig.add_fs_entry(CD01, 0x00280001, seglist=0x2468)
+    n = rig.mount(binds(rig, []))
+    d = node(rig)
+    return (
+        n == 1
+        and (d["seglist"], d["dostype"], d["stack"], d["pri"], d["low"], d["high"])
+        == (0x2468, CD01, 4000, 5, 0, 0)
+        and clean(rig)
+    )
+
+
+def c_cd_registered_stack(b):
+    """O: the stack of the filesystem registered for CD01 reaches the node."""
+    rig = cd_rig(b)
+    rig.add_fs_entry(CD01, 0x00280001, seglist=0x2468, stack=16384)
+    n = rig.mount(binds(rig, []))
+    return n == 1 and (node(rig)["stack"], node(rig)["pri"]) == (16384, 5) and clean(rig)
+
+
+def c_cd_path(b):
+    """O: a row with the CD source names the handler file."""
+    rig = cd_rig(b)
+    n = rig.mount(binds(rig, [dict(CD_ROW, handler="L:ODFileSystem")]))
+    d = node(rig)
+    return n == 1 and (d["handler"], d["seglist"]) == ("L:ODFileSystem", 0) and clean(rig)
+
+
+def c_cd_prefix_row(b):
+    """O: a row by the CD0 prefix, as cfd.prefs builds it, serves the CD row."""
+    rig = cd_rig(b)
+    n = rig.mount(binds(rig, [dict(prefix=0x43443000, handler="L:ODFileSystem")]))
+    return n == 1 and node(rig)["handler"] == "L:ODFileSystem" and clean(rig)
+
+
+def c_cd_force(b):
+    """O: FORCE takes the row's path over the registered one, without FORCE
+    the registered one wins."""
+    rig = cd_rig(b)
+    rig.add_fs_entry(CD01, 0x00280001)
+    rig.mount(binds(rig, [dict(CD_ROW, handler="L:ODFileSystem", force=True)]))
+    forced = (node(rig)["handler"], node(rig)["seglist"]) == ("L:ODFileSystem", 0)
+    rig2 = cd_rig(b)
+    rig2.add_fs_entry(CD01, 0x00280001)
+    rig2.mount(binds(rig2, [dict(CD_ROW, handler="L:ODFileSystem")]))
+    return forced and (node(rig2)["handler"], node(rig2)["seglist"]) == (None, 0x1234)
+
+
+def c_cd_no_family(b):
+    """O: a CD row set to a FAT DosType never borrows the FAT handler."""
+    rig = cd_rig(b)
+    with_fat_handler(rig)
+    n = rig.mount(binds(rig, [dict(CD_ROW, dostype=FAT | 1)]))
+    return n == 0 and adds(rig) == [] and clean(rig)
+
+
+def c_cd_other_rows(b):
+    """O: rows of the other filesystems leave the CD row alone."""
+    rig = cd_rig(b)
+    n = rig.mount(
+        binds(
+            rig,
+            [
+                dict(prefix=FAT, handler="L:fat95", force=True),
+                dict(prefix=DOS0, handler="L:FastFileSystem"),
+            ],
+        )
+    )
+    return n == 0 and adds(rig) == [] and clean(rig)
+
+
+def c_cd_stack_pri(b):
+    """O: the row's stack is a floor over the default, its priority replaces it."""
+    rig = cd_rig(b)
+    rig.mount(binds(rig, [dict(CD_ROW, handler="L:x", stack=32768, pri=2)]))
+    big = (node(rig)["stack"], node(rig)["pri"])
+    rig2 = cd_rig(b)
+    rig2.mount(binds(rig2, [dict(CD_ROW, handler="L:x", stack=2000)]))
+    return big == (32768, 2) and (node(rig2)["stack"], node(rig2)["pri"]) == (4000, 5)
+
+
 CASES = [
     (None, "mount mbr", c_mount_mbr),
     (None, "mount rdb", c_mount_rdb),
@@ -596,6 +698,15 @@ CASES = [
     ("D", "first matching row wins", c_bind_first),
     (None, "no row: mc_NodeHandler", c_bind_implicit),
     ("D", "row dostype: fixed window", c_bind_dostype),
+    ("O", "cd: nothing named, not mounted", c_cd_none),
+    ("O", "cd: registered cd01 filesystem", c_cd_registered),
+    ("O", "cd: registered stack", c_cd_registered_stack),
+    ("O", "cd: handler file from the row", c_cd_path),
+    ("O", "cd: row by the cd0 prefix", c_cd_prefix_row),
+    ("O", "cd: force and no force", c_cd_force),
+    ("O", "cd: no fat family fallback", c_cd_no_family),
+    ("O", "cd: other rows do not apply", c_cd_other_rows),
+    ("O", "cd: stack floor and priority", c_cd_stack_pri),
 ]
 
 

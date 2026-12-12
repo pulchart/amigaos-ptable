@@ -36,6 +36,8 @@ dbg_pt_whole:
 	dc.b	"[PT] whole medium, no partition table",LF,0
 dbg_pt_tagged:
 	dc.b	"[PT] whole medium, Amiga DosType at block 0",LF,0
+dbg_pt_optical:
+	dc.b	"[PT] CD/DVD medium",LF,0
 dbg_pt_mnt:
 	dc.b	"[PT] mounting partitions",LF,0
 dbg_pt_umnt:
@@ -48,6 +50,8 @@ dbg_pt_dl_busy:
 	dc.b	"[PT] DOS list busy, node kept",LF,0
 dbg_pt_die_no:
 	dc.b	"[PT] ACTION_DIE declined, code ",0
+dbg_pt_die_unknown:
+	dc.b	"[PT] ACTION_DIE not supported, node kept absent, code ",0
 dbg_pt_mounted:
 	dc.b	"[PT] mounted ",0
 dbg_pt_served:

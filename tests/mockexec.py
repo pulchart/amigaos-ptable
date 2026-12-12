@@ -372,8 +372,9 @@ class Rig:
             bptr = self.mem.r32(node)
         return out
 
-    def add_fs_entry(self, dostype, version, seglist=0x1234):
-        """A FileSystem.resource entry, creating the resource when missing."""
+    def add_fs_entry(self, dostype, version, seglist=0x1234, stack=None):
+        """A FileSystem.resource entry, creating the resource when missing;
+        a stack sets fse_StackSize and its patch bit."""
         eq = self.eq
         fsr = self.res.get("FileSystem.resource")
         if not fsr:
@@ -386,7 +387,9 @@ class Rig:
         fse = self.alloc_static(eq["fse_Sizeof"])
         self.mem.w32(fse + eq["fse_DosType"], dostype)
         self.mem.w32(fse + eq["fse_Version"], version)
-        self.mem.w32(fse + eq["fse_PatchFlags"], 0x180)
+        self.mem.w32(fse + eq["fse_PatchFlags"], 0x180 | (0x10 if stack else 0))
+        if stack:
+            self.mem.w32(fse + eq["fse_StackSize"], stack)
         self.mem.w32(fse + eq["fse_SegList"], seglist)
         self.mem.w32(fse + eq["fse_GlobalVec"], 0xFFFFFFFF)
         lst = fsr + eq["fsr_FileSysEntries"]
@@ -429,6 +432,7 @@ class Rig:
                 g = bytearray(md.DG_SIZEOF)
                 for i, v in enumerate((size, disk.total, disk.total, 1, 1, 1, 1)):
                     g[i * 4 : i * 4 + 4] = v.to_bytes(4, "big")
+                g[28] = disk.device_type
                 self.mem.w_block(data, bytes(g))
                 actual = md.DG_SIZEOF
         elif cmd in (md.CMD_READ, md.TD_READ64, md.NSCMD_TD_READ64):
