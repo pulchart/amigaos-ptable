@@ -55,7 +55,8 @@ else
   DEFINITIONS += -quiet
 endif
 
-VASMFLAGS  = -Fhunkexe -nosym $(DEFINITIONS)
+# -opt-allbra shortens sized branches too.
+VASMFLAGS  = -Fhunkexe -nosym -opt-allbra $(DEFINITIONS)
 
 SRC        = src
 LIB_SOURCE = $(SRC)/ptable_lib.s
